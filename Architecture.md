@@ -3,10 +3,11 @@
 | שדה | ערך |
 |---|---|
 | מסמך | ארכיטקטורת מערכת, טריגרים וזרימת מידע |
-| מסמך משלים | [SPEC.md](SPEC.md): אפיון הסוכן, ההנחיות וסכמת ה-JSON |
-| פלטפורמה מרכזית | Make (תרחיש קיים: `Invoice Classifier.blueprint.json`) |
-| מודל AI | **Make AI Agent** עם Anthropic Claude: סוכן שבוחר כלים (סעיף 5.2). אב-טיפוס: Make AI Tools |
-| גרסה | 0.1 (טיוטה לימודית) |
+| מסמך משלים | [SPEC.md](SPEC.md): אפיון הסוכן, ההנחיות, סכמת ה-JSON ורשימת ההחלטות (סעיף 16) |
+| פלטפורמה מרכזית | Make (אב-טיפוס קיים: `Invoice Classifier.blueprint.json`) |
+| מודל AI | **Make AI Agent** עם Anthropic Claude: סוכן שבוחר כלים (סעיף 5.2) |
+| בסיס נתונים (שלב 1) | **Google Sheets בלבד**: גיליון `Invoices DB` (החלטה D8) |
+| גרסה | 0.2: מעבר ל-Google Sheets כבסיס נתונים יחיד, סגירת החלטות פתוחות |
 
 ---
 
@@ -17,14 +18,14 @@
 4. [רכיבי המערכת](#4-רכיבי-המערכת)
 5. [תרחישי Make](#5-תרחישי-make)
 6. [רצף הרצה: מקרה בודד](#6-רצף-הרצה-מקרה-בודד)
-7. [בסיס הנתונים](#7-בסיס-הנתונים)
+7. [בסיס הנתונים (Google Sheets)](#7-בסיס-הנתונים-google-sheets)
 8. [מחזור החיים של רשומה (סטטוסים)](#8-מחזור-החיים-של-רשומה-סטטוסים)
 9. [מה עושים עם הפלט](#9-מה-עושים-עם-הפלט)
 10. [הדשבורד](#10-הדשבורד)
 11. [טיפול בשגיאות](#11-טיפול-בשגיאות)
 12. [Make לעומת Anthropic: השוואת פלטפורמות](#12-make-לעומת-anthropic-השוואת-פלטפורמות)
 13. [מצב קיים מול מצב יעד](#13-מצב-קיים-מול-מצב-יעד)
-14. [החלטות פתוחות](#14-החלטות-פתוחות)
+14. [החלטות ארכיטקטורה](#14-החלטות-ארכיטקטורה)
 
 ---
 
@@ -39,14 +40,14 @@ flowchart LR
         I2[Google Drive<br/>תיקיית העלאה ידנית]
     end
     subgraph PROC[⚙️ עיבוד: Make]
-        P1[🤖 סוכן AI<br/>סיווג + חילוץ]
-        P2[✔️ בקרות אימות]
+        P1[🤖 סוכן AI<br/>Make AI Agent + Claude]
+        P2[🔧 כלים<br/>+ בקרות אימות]
     end
     subgraph OUT[📤 יציאה: לאן המידע נשלח]
-        O1[(בסיס נתונים)]
-        O2[📁 ארכיון קבצים]
+        O1[(📋 Google Sheets<br/>Invoices DB)]
+        O2[📁 ארכיון Drive<br/>7 שנים]
         O3[📊 דשבורד]
-        O4[🔔 התראות]
+        O4[🔔 התראות במייל]
         O5[📑 דוח חודשי<br/>לרו״ח]
     end
     IN --> PROC --> OUT
@@ -60,15 +61,15 @@ flowchart LR
 
 | # | טריגר | סוג | מה קורה | תרחיש |
 |---|---|---|---|---|
-| T1 | **מייל חדש עם תווית `Invoices`** | תזמון (Polling): Make בודק את התיבה כל 15 דקות | הסוכן מעבד כל מייל חדש | S1: עיבוד חשבוניות |
-| T2 | **קובץ חדש בתיקיית Drive "העלאה ידנית"** | תזמון (Polling) | חשבונית שהגיעה בנייר או בוואטסאפ נסרקת ומועלית ידנית | S1 (אותו סוכן, כניסה שונה) |
-| T3 | **תזמון חודשי:** ה-1 בכל חודש בשעה 08:00 | תזמון קבוע (Schedule) | הפקת דוח חודשי ושליחתו לרו"ח | S3: סגירת חודש |
-| T4 | **תזמון יומי:** כל יום בשעה 09:00 | תזמון קבוע | תזכורת לבודק/ת על רשומות שממתינות לבדיקה | S4: תזכורות |
+| T1 | **מייל חדש עם תווית `Invoices`** | תזמון (Polling): Make בודק את התיבה **כל 15 דקות** (החלטה D5) | הסוכן מעבד כל מייל חדש | S1: עיבוד חשבוניות |
+| T2 | **קובץ חדש בתיקיית Drive "העלאה ידנית"** | תזמון (Polling), כל 15 דקות | חשבונית שהגיעה בנייר או בוואטסאפ נסרקת ומועלית ידנית | S1 (אותו סוכן, כניסה שונה) |
+| T3 | **תזמון חודשי:** ה-1 בכל חודש בשעה 08:00 | תזמון קבוע (Schedule) | הפקת דוח Excel ושליחתו במייל לרו״ח (D7) | S2: סגירת חודש |
+| T4 | **תזמון יומי:** כל יום עבודה בשעה 09:00 | תזמון קבוע | תזכורת במייל לבודק/ת על רשומות שממתינות לבדיקה | S3: תזכורות |
 
 ### 2.1 איך המייל מקבל את התווית (לפני הטריגר)
 הטריגר מגיב רק למיילים עם תווית. התווית נוספת בשלוש דרכים:
 1. **מסנן אוטומטי ב-Gmail:** לפי שולח מוכר או מילים בנושא, כמו "חשבונית", "קבלה", "Invoice" ו-"Receipt".
-2. **כתובת ייעודית:** ספקים שולחים ל-`invoices+...@` או לכתובת חשבוניות ייעודית, וכל מייל שמגיע אליה מתויג.
+2. **כתובת ייעודית:** ספקים שולחים לכתובת חשבוניות ייעודית, וכל מייל שמגיע אליה מתויג.
 3. **ידנית:** העובד/ת מוסיף/ה את התווית למייל שפוספס.
 
 > **למה לא להפעיל את הסוכן על כל תיבת הדואר?** כדי לחסוך עלויות (כל הרצה עולה פעולות Make וטוקנים), להפחית סיכון פרטיות ולצמצם "רעש". המסנן הראשוני הוא זול, והסוכן מבצע את ההחלטה המדויקת.
@@ -85,49 +86,53 @@ flowchart TD
     USR[👤 עובד/ת] -->|סריקה והעלאה| UPL[📁 Drive: העלאה ידנית]
 
     %% ===== טריגר =====
-    LBL -->|T1: כל 15 דק׳| S1
-    UPL -->|T2| S1
+    LBL -->|T1: כל 15 דק׳| G
+    UPL -->|T2: כל 15 דק׳| G
 
-    subgraph S1[⚙️ תרחיש S1: עיבוד חשבוניות ב-Make]
+    subgraph S1[⚙️ תרחיש S1: עיבוד חשבוניות]
         direction TB
-        A1[שלב 1: קבלת מייל / קובץ] --> A2[שלב 2: בדיקת זיכרון מצב:<br/>האם email_id כבר עובד?]
-        A2 -->|כבר עובד| STOP[⏹️ דילוג]
-        A2 -->|חדש| A3[שלב 3: שליפת קובץ מצורף]
-        A3 --> A4[שלב 4: שליפת ספק מוכר<br/>מטבלת vendors]
-        A4 --> A5[🤖 שלב 5: סוכן AI<br/>הנחיה + מייל + קובץ]
-        A5 --> A6[שלב 6: Parse JSON]
-        A6 --> A7{שלב 7: is_invoice?}
-        A7 -->|false| A8[status = ignored]
-        A7 -->|true| A9[שלב 8: בקרות אימות<br/>חשבון, תאריך, כפילות]
-        A9 --> A10{שלב 9: עבר הכול +<br/>confidence high?}
-        A10 -->|כן| A11[status = approved_auto]
-        A10 -->|לא| A12[status = needs_review]
+        G[קבלת מייל / קובץ] --> AG[🤖 Make AI Agent<br/>Claude + הנחיית מערכת]
+        AG <-->|הסוכן בוחר כלי| TL[🔧 6 כלים<br/>תרחישים לפי דרישה]
+        TL --> CHK[✔️ בקרות קבועות<br/>בתוך save_invoice:<br/>מע״מ 18%, תאריך, כפילות]
+        CHK -->|תקין + high| OK[status = approved_auto]
+        CHK -->|חריגה / medium / low| NR[status = needs_review]
+        AG -->|is_invoice = false| IG[status = ignored]
     end
 
-    %% ===== יציאה =====
-    A8 --> DS[(🗄️ Make Data Store<br/>invoices)]
-    A11 --> DS
-    A12 --> DS
-    A11 --> DRV[📁 Drive: ארכיון<br/>שנה/חודש/ספק]
-    A12 --> DRV
-    DS --> SH[📋 Google Sheets<br/>טבלת חשבוניות]
-    A12 -->|התראה מיידית| NOT[🔔 מייל / Slack<br/>לבודק/ת]
-    A5 -.->|לוג הרצה| LOG[📜 Make Execution History]
+    %% ===== בסיס נתונים: Google Sheets =====
+    subgraph DB[📋 Google Sheets: Invoices DB]
+        direction LR
+        TI[לשונית invoices]
+        TV[לשונית vendors]
+        TS[לשונית settings<br/>VAT_RATE = 0.18]
+        TM[לשונית monthly_reports]
+    end
+
+    TL <-.->|חיפוש: כפילות, ספק,<br/>חשבוניות קודמות| TI
+    TL <-.->|lookup_vendor| TV
+    CHK <-.->|קריאת פרמטרים| TS
+    OK --> TI
+    NR --> TI
+    IG --> TI
+    OK --> DRV[📁 Drive: ארכיון<br/>שנה/חודש/ספק<br/>שמירה 7 שנים]
+    NR --> DRV
+    NR -->|התראה מיידית| NOT[🔔 מייל לבודק/ת]
+    AG -.->|לוג הרצה| LOG[📜 Make Execution History]
     S1 -->|תווית Processed| MAIL
 
     %% ===== בקרה אנושית =====
-    NOT --> REV[👩‍💼 מנהל/ת חשבונות<br/>בדיקה ותיקון]
-    REV -->|מאשר/ת ומתקן/ת| SH
-    REV -->|ספק חדש ← קטגוריה| VEN[(🗄️ Data Store<br/>vendors)]
-    VEN -.->|זיכרון ידע| A4
+    NOT --> REV[👩‍💼 מנהל/ת חשבונות<br/>בדיקה ותיקון תוך 3 ימי עבודה]
+    REV -->|מאשר/ת ומתקן/ת שורה| TI
+    REV -->|ספק חדש ← קטגוריה| TV
 
     %% ===== דיווח =====
-    SH --> DB[📊 דשבורד<br/>Looker Studio]
-    SH -->|T3: ה-1 בחודש| S3[⚙️ S3: סגירת חודש]
-    S3 --> RPT[📑 קובץ Excel + סיכום]
-    RPT --> CPA[🧾 רו״ח / הנהלת חשבונות]
-    SH -->|T4: יומי| S4[⚙️ S4: תזכורות]
-    S4 --> NOT
+    TI --> DSH[📊 דשבורד<br/>Looker Studio]
+    TI -->|T3: ה-1 בחודש| S2[⚙️ S2: סגירת חודש]
+    S2 --> RPT[📑 קובץ Excel + סיכום]
+    S2 --> TM
+    RPT -->|מייל| CPA[🧾 רו״ח]
+    TI -->|T4: יומי| S3[⚙️ S3: תזכורות]
+    S3 --> NOT
 ```
 
 ### 3.1 מקרא
@@ -135,67 +140,68 @@ flowchart TD
 |---|---|
 | 📧 📁 | מקור מידע (כניסה) |
 | ⚙️ | תרחיש Make |
-| 🤖 | הקריאה למודל ה-AI, "המוח" של הסוכן |
-| 🗄️ | בסיס נתונים |
+| 🤖 | הסוכן: מודל ה-AI שמחליט אילו כלים להפעיל |
+| 🔧 | כלי שהסוכן רשאי להפעיל |
+| 📋 | Google Sheets: בסיס הנתונים |
 | 📊 📑 🔔 | יעדי פלט |
 | 👩‍💼 | נקודת בקרה אנושית |
-| קו מקווקו | זרימת זיכרון / לוג |
+| קו מקווקו | קריאה מבסיס הנתונים / לוג |
 
 ---
 
 ## 4. רכיבי המערכת
 
-| # | רכיב | טכנולוגיה | תפקיד | סוג מידע | הרשאות |
-|---|---|---|---|---|---|
-| 1 | תיבת דואר | Gmail | מקור המיילים והקבצים | מיילים, PDF | חיבור OAuth של Make |
-| 2 | תיקיית העלאה | Google Drive | כניסה ידנית | PDF / תמונות | עובדי הכספים |
-| 3 | מנוע תהליכים | **Make** | הרצת התרחישים, החיבורים והלוגיקה | — | מנהל/ת המערכת |
-| 4 | מודל AI | Make AI Tools / **Anthropic Claude** | סיווג וחילוץ | טקסט ← JSON | מפתח API ב-Connection |
-| 5 | בסיס נתונים תפעולי | **Make Data Store** `invoices` | זיכרון מצב, כפילויות, רשומה מלאה | רשומות | Make בלבד |
-| 6 | טבלת ספקים | Make Data Store `vendors` | זיכרון ידע: ספק ← קטגוריה | רשומות | Make, עדכון ידני |
-| 7 | טבלת עבודה | **Google Sheets** | תצוגה, תיקון ידני ומקור לדשבורד | שורות | עובדי הכספים |
-| 8 | ארכיון | Google Drive | שמירת הקבצים המקוריים | PDF | קריאה בלבד לרוב המשתמשים |
-| 9 | דשבורד | **Looker Studio** (מחובר ל-Sheets) | ויזואליזציה | גרפים | הנהלה וכספים |
-| 10 | התראות | Gmail / Slack | הודעות לבודק/ת | טקסט | — |
-| 11 | לוגים | Make Execution History | איתור תקלות וביקורת | קלט ופלט | מנהל/ת המערכת |
+| # | רכיב | טכנולוגיה | תפקיד | הרשאות |
+|---|---|---|---|---|
+| 1 | תיבת דואר | Gmail | מקור המיילים והקבצים | חיבור OAuth של Make |
+| 2 | תיקיית העלאה | Google Drive | כניסה ידנית | עובדי הכספים |
+| 3 | מנוע תהליכים | **Make** | הרצת התרחישים, החיבורים והלוגיקה | מנהל/ת המערכת |
+| 4 | הסוכן | **Make AI Agent** ומודל **Anthropic Claude** | החלטה, בחירת כלים, סיווג וחילוץ | מפתח API ב-Connection של Make |
+| 5 | **בסיס נתונים** | **Google Sheets**: גיליון `Invoices DB` עם 4 לשוניות (סעיף 7) | זיכרון מצב, כפילויות, ספקים, פרמטרים ומקור לדשבורד | כספים: עריכה. הנהלה: צפייה דרך הדשבורד בלבד |
+| 6 | ארכיון | Google Drive | שמירת הקבצים המקוריים **7 שנים** (D12) | קריאה בלבד לרוב המשתמשים |
+| 7 | דשבורד | **Looker Studio** (מחובר ל-Sheets) | ויזואליזציה | כספים והנהלה, צפייה בלבד (D9) |
+| 8 | התראות | Gmail | הודעות לבודק/ת (D6) | — |
+| 9 | לוגים | Make Execution History | איתור תקלות | מנהל/ת המערכת |
 
-### 4.1 למה גם Data Store וגם Google Sheets?
-| | Make Data Store | Google Sheets |
+### 4.1 למה Google Sheets בלבד בשלב 1 (החלטה D8)
+| שיקול | Google Sheets בלבד ✅ | Sheets + Make Data Store |
 |---|---|---|
-| תפקיד | "הזיכרון של הסוכן": מהיר, מתאים לבדיקות כפילות ומצב | "חלון התצוגה" לבני אדם |
-| עריכה ידנית | לא נוחה | נוחה מאוד |
-| חיבור לדשבורד | מוגבל | ישיר ל-Looker Studio |
-| מקור אמת | ✅ לנתוני הסוכן | ✅ לנתונים לאחר אישור אנושי |
+| פשטות | מקור נתונים אחד, בלי סנכרון | שני מקורות שצריך לסנכרן |
+| שקיפות | מנהל/ת החשבונות רואה ומתקנת ישירות | Data Store אינו נוח לעריכה ידנית |
+| דשבורד | חיבור ישיר ל-Looker Studio | דורש העתקה ל-Sheets |
+| ביצועים | מספיק להיקף של מאות חשבוניות בחודש | מהיר יותר בהיקפים גדולים |
+| מגבלה | עדכונים במקביל עלולים להתנגש. **פתרון:** הגדרת S1 לעיבוד סדרתי (Sequential processing) | — |
 
-> **פשרה אפשרית לשלב ראשון:** להשתמש רק ב-Google Sheets, כולל בדיקת כפילויות דרך "Search Rows". זה פשוט יותר אבל איטי יותר בהיקפים גדולים.
+> **שלב 2 (אם הנפח יגדל):** העברת זיכרון המצב (`email_id`) ל-Make Data Store. Sheets יישאר שכבת התצוגה. Data Store `269399` מהאב-טיפוס אינו בשימוש בשלב 1.
 
 ---
 
 ## 5. תרחישי Make
 
-המערכת מחולקת ל-**4 תרחישים** קטנים במקום תרחיש אחד ענק. כך קל יותר לתחזק, לבדוק ולאתר תקלות.
+המערכת מחולקת ל-**3 תרחישים ראשיים** ול-**6 תרחישי-כלים**:
 
 | תרחיש | טריגר | מטרה | מודולים עיקריים |
 |---|---|---|---|
-| **S1: עיבוד חשבוניות** | T1, T2 | הסוכן עצמו | שלב מעבר: Gmail ← AI ← Router (5.1). מצב יעד: Gmail ← **Make AI Agent** + 6 תרחישי-כלים (5.2) |
-| **S2: סנכרון תיקונים** | שינוי בשורה ב-Sheets | כשבודק/ת מאשר/ת או מתקן/ת, מעדכן את Data Store ואת טבלת הספקים | Sheets Watch ← Data Store Update ← vendors |
-| **S3: סגירת חודש** | T3 (חודשי) | דוח לרו"ח | Data Store Search ← Aggregator ← Excel/CSV ← Gmail |
-| **S4: תזכורות** | T4 (יומי) | רשומות `needs_review` שממתינות | Data Store Search ← Filter ← Gmail / Slack |
+| **S1: עיבוד חשבוניות** | T1, T2 | הסוכן עצמו | Gmail ← **Make AI Agent** (+6 כלים) ← Gmail: תווית |
+| **S2: סגירת חודש** | T3 (חודשי) | דוח לרו״ח | Sheets: Search Rows ← Aggregator ← Excel ← Gmail ← Sheets: Add Row (`monthly_reports`) |
+| **S3: תזכורות** | T4 (יומי) | רשומות `needs_review` שממתינות | Sheets: Search Rows ← Filter ← Gmail |
+| **כלים (×6)** | לפי דרישה, כשהסוכן קורא להם | פעולה אחת לכל כלי | `Start scenario` ← פעולה ← `Return output` |
 
-### 5.1 מבנה תרחיש S1 (מודול אחר מודול)
+### 5.1 שלב מעבר: S1 כתהליך אוטומטי (לפני הסוכן)
+זהו שלב ביניים. הרצף קבוע, ומודל ה-AI הוא שלב אחד בתוכו.
 
 ```mermaid
 flowchart LR
-    M1["① Gmail<br/>Watch Emails<br/>label:Invoices"] --> M2["② Data Store<br/>Get Record<br/>key=email_id"]
+    M1["① Gmail<br/>Watch Emails<br/>label:Invoices"] --> M2["② Sheets<br/>Search Rows<br/>email_id"]
     M2 --> F1{{"סינון:<br/>לא קיים"}}
     F1 --> M3["③ Gmail<br/>Iterator קבצים"]
-    M3 --> M4["④ Data Store<br/>vendors<br/>Get Record"]
-    M4 --> M5["⑤ 🤖 AI Model<br/>Claude / AI Tools"]
+    M3 --> M4["④ Sheets<br/>Search Rows<br/>vendors"]
+    M4 --> M5["⑤ 🤖 AI Model<br/>Claude"]
     M5 --> M6["⑥ JSON<br/>Parse"]
     M6 --> R{"⑦ Router"}
-    R -->|"is_invoice=false"| M7["Data Store<br/>Add: ignored"]
-    R -->|"true + תקין"| M8["Drive Upload<br/>+ Data Store<br/>+ Sheets"]
-    R -->|"true + חריג"| M9["Drive Upload<br/>+ Data Store<br/>+ Sheets<br/>+ 🔔 התראה"]
+    R -->|"is_invoice=false"| M7["Sheets Add Row<br/>ignored"]
+    R -->|"true + תקין"| M8["Drive Upload<br/>+ Sheets Add Row"]
+    R -->|"true + חריג"| M9["Drive Upload<br/>+ Sheets Add Row<br/>+ 🔔 מייל"]
     M7 --> M10["Gmail<br/>Add Label:<br/>Processed"]
     M8 --> M10
     M9 --> M10
@@ -203,21 +209,19 @@ flowchart LR
 
 | # | מודול | קיים היום? |
 |---|---|---|
-| ① | Gmail: Watch Emails | ✅ (`label:Invoices-Test`, עד 5 מיילים להרצה) |
-| ② | Data Store: Get Record (בדיקת כפילות לפי `email_id`) | ➕ |
+| ① | Gmail: Watch Emails | ✅ (`label:Invoices-Test`, עד 5 מיילים להרצה, כל 15 דקות) |
+| ② | Google Sheets: Search Rows (בדיקה לפי `email_id`) | ➕ |
 | ③ | Gmail Attachments / Iterator | ➕ |
-| ④ | Data Store `vendors` | ➕ |
-| ⑤ | מודל AI | 🔄 קיים כ-`ai-tools:Categorize` (סיווג בלבד). לשדרוג לחילוץ JSON |
+| ④ | Google Sheets: Search Rows בלשונית `vendors` | ➕ |
+| ⑤ | מודל AI | 🔄 קיים כ-`ai-tools:Categorize` (סיווג בלבד). לשדרוג |
 | ⑥ | JSON Parse | ➕ |
 | ⑦ | Router ומסננים | ➕ |
-| — | Data Store: Add Record | ✅ קיים (Data Store 269399). לשדרוג השדות |
-| — | Drive, Sheets, התראה, תווית | ➕ |
-
-> התרשים שלמעלה מתאר את **שלב המעבר** (תהליך אוטומטי). מצב היעד, שבו מודל ה-AI הופך לסוכן שבוחר כלים, מתואר בסעיף 5.2.
+| — | Google Sheets: Add Row | ➕ מחליף את Data Store: Add Record |
+| — | Drive, מייל, תווית | ➕ |
 
 ### 5.2 מצב יעד: S1 כסוכן AI (Make AI Agent עם כלים)
 
-במצב היעד מודולים ②–⑦ **אינם רצף קבוע**. הם הופכים ל**כלים** שהסוכן בוחר מתי להפעיל. התרחיש הראשי מצטמצם לשלושה חלקים: טריגר, סוכן וסגירה.
+במצב היעד מודולים ②–⑦ **אינם רצף קבוע**. הם הופכים ל**כלים** שהסוכן בוחר מתי להפעיל. התרחיש הראשי מצטמצם לשלושה חלקים: טריגר, סוכן וסגירה. **כל הכלים קוראים וכותבים ל-Google Sheets.**
 
 ```mermaid
 flowchart TB
@@ -230,11 +234,11 @@ flowchart TB
     subgraph TOOLS[🔧 כלים: תרחישי Make לפי דרישה]
         direction TB
         T1["read_attachment<br/>Gmail ← טקסט הקובץ"]
-        T2["lookup_vendor<br/>Data Store: vendors"]
-        T3["check_duplicate<br/>Data Store: invoices"]
-        T4["find_previous_invoices<br/>Data Store: invoices"]
-        T5["save_invoice<br/>בקרות ← Data Store<br/>+ Sheets + Drive"]
-        T6["request_human_review<br/>Data Store + 🔔 התראה"]
+        T2["lookup_vendor<br/>Sheets: Search Rows ב-vendors"]
+        T3["check_duplicate<br/>Sheets: Search Rows ב-invoices"]
+        T4["find_previous_invoices<br/>Sheets: Search Rows ב-invoices"]
+        T5["save_invoice<br/>בקרות ← Sheets: Add Row<br/>+ Drive Upload"]
+        T6["request_human_review<br/>Sheets: Update Row + 🔔 מייל"]
     end
 
     AG <-->|"הסוכן בוחר<br/>ומפעיל"| T1
@@ -244,13 +248,20 @@ flowchart TB
     AG <--> T5
     AG <--> T6
 
-    T2 --- DSV[(vendors)]
-    T3 --- DSI[(invoices)]
-    T4 --- DSI
-    T5 --- DSI
-    T5 --- SH[📋 Sheets]
+    subgraph SHEETS[📋 Google Sheets: Invoices DB]
+        direction LR
+        SV[(vendors)]
+        SI[(invoices)]
+        SS[(settings)]
+    end
+
+    T2 --- SV
+    T3 --- SI
+    T4 --- SI
+    T5 --- SI
+    T5 --- SS
     T5 --- DR[📁 Drive]
-    T6 --- DSI
+    T6 --- SI
 ```
 
 #### 5.2.1 רצף לדוגמה: הסוכן מזהה סכום חריג
@@ -260,22 +271,27 @@ sequenceDiagram
     participant M as ⚙️ S1
     participant A as 🤖 הסוכן
     participant T as 🔧 כלים
+    participant S as 📋 Sheets
     M->>A: מייל: "מצורפת חשבונית לחודש נובמבר"
     Note over A: אין פרטים בגוף המייל. צריך את הקובץ
     A->>T: read_attachment(email_id)
     T-->>A: טקסט: ספק X, סה"כ 4,900 ₪, מס׳ 1187
-    Note over A: לא בטוח בקטגוריה
     A->>T: lookup_vendor("X")
+    T->>S: Search Rows ב-vendors
+    S-->>T: נמצא
     T-->>A: תקשורת
     A->>T: check_duplicate("X", "1187")
+    T->>S: Search Rows ב-invoices
     T-->>A: לא קיים
     Note over A: הסכום נראה גבוה. אשווה לעבר
     A->>T: find_previous_invoices("X")
+    T->>S: Search Rows ב-invoices
     T-->>A: 6 חשבוניות, ממוצע 490 ₪
-    Note over A: חריגה פי 10. לא אשמור כמאושר
+    Note over A: חריגה פי 10, מעל הסף (פי 3)
     A->>T: request_human_review(נימוק)
-    T-->>A: נשלחה התראה
-    A-->>M: סיום + JSON + status=needs_review
+    T->>S: status = needs_review
+    T-->>A: נשלחה התראה במייל
+    A-->>M: סיום + JSON
 ```
 
 #### 5.2.2 מה נשאר קבוע ומה הפך לגמיש
@@ -284,7 +300,7 @@ sequenceDiagram
 | טריגר | קבוע | קבוע |
 | קריאת קובץ | תמיד | **רק כשצריך** |
 | בדיקת ספק / כפילות / היסטוריה | תמיד, באותו סדר | **לפי שיקול הסוכן** |
-| בקרות אימות (סעיף 10 ב-SPEC) | ב-Router | **בתוך הכלי `save_invoice`**. הן רצות תמיד, והסוכן לא יכול לדלג עליהן |
+| בקרות אימות (SPEC סעיף 10) | ב-Router | **בתוך הכלי `save_invoice`**. הן רצות תמיד, והסוכן לא יכול לדלג עליהן |
 | שמירה וארכיון | קבוע | דרך כלי |
 | תווית "Processed" | קבוע | קבוע |
 
@@ -294,7 +310,7 @@ sequenceDiagram
 
 ## 6. רצף הרצה: מקרה בודד
 
-דוגמה: ספק שולח חשבונית PDF על מנוי תוכנה.
+דוגמה: ספק מוכר שולח חשבונית PDF תקינה על מנוי תוכנה.
 
 ```mermaid
 sequenceDiagram
@@ -302,42 +318,39 @@ sequenceDiagram
     participant V as 🏢 ספק
     participant G as 📧 Gmail
     participant M as ⚙️ Make (S1)
-    participant DS as 🗄️ Data Store
-    participant AI as 🤖 מודל AI
-    participant D as 📁 Drive
+    participant A as 🤖 סוכן
     participant S as 📋 Sheets
+    participant D as 📁 Drive
     participant R as 👩‍💼 בודק/ת
 
     V->>G: מייל + חשבונית.pdf
     G->>G: מסנן ← תווית Invoices
     M->>G: (כל 15 דק׳) יש מיילים חדשים?
     G-->>M: מייל חדש + קובץ
-    M->>DS: האם email_id קיים?
-    DS-->>M: לא
-    M->>DS: ספק מוכר? (vendors)
-    DS-->>M: כן ← "תוכנה וענן"
-    M->>AI: הנחיה + מייל + PDF
-    AI-->>M: JSON (is_invoice=true, ...)
-    M->>M: Parse + בקרות (חשבון, תאריך, כפילות)
-    alt הכול תקין ו-confidence=high
-        M->>D: שמירת PDF ← 2026/11/ספק
-        M->>DS: רשומה: approved_auto
-        M->>S: שורה חדשה
+    M->>A: הפעלת הסוכן
+    A->>S: check_duplicate (email_id, ספק, מספר)
+    S-->>A: לא קיים
+    A->>S: lookup_vendor
+    S-->>A: "תוכנה וענן"
+    A->>A: חילוץ JSON
+    A->>S: save_invoice ← קריאת VAT_RATE מ-settings
+    alt בקרות עברו ו-confidence=high
+        S-->>A: נשמר: approved_auto
+        A->>D: שמירת PDF ← 2026/11/ספק
     else חריגה
-        M->>D: שמירת PDF
-        M->>DS: רשומה: needs_review
-        M->>S: שורה חדשה (מסומנת)
-        M->>R: 🔔 "חשבונית לבדיקה" + קישור
-        R->>S: תיקון ואישור
+        S-->>A: נשמר: needs_review
+        A->>D: שמירת PDF
+        A->>R: 🔔 מייל: "חשבונית לבדיקה" + קישור
+        R->>S: תיקון ואישור: approved_manual
     end
     M->>G: תווית Processed
 ```
 
 ---
 
-## 7. בסיס הנתונים
+## 7. בסיס הנתונים (Google Sheets)
 
-### 7.1 מודל נתונים
+### 7.1 מבנה הגיליון `Invoices DB`
 
 ```mermaid
 erDiagram
@@ -355,6 +368,7 @@ erDiagram
         number vat_amount
         number total_amount
         string currency "ILS/USD/EUR"
+        number total_ils "המרה לפי שער יציג"
         string category
         string confidence "high/medium/low"
         string reason
@@ -364,6 +378,7 @@ erDiagram
         datetime processed_at
         string reviewed_by
         datetime reviewed_at
+        date retain_until "invoice_date + 7 שנים"
     }
     VENDORS {
         string sender_email PK
@@ -371,6 +386,13 @@ erDiagram
         string default_category
         string added_by
         date added_at
+    }
+    SETTINGS {
+        string key PK
+        string value
+        string type "מחייב / החלטה / הנחת עבודה"
+        date updated_at
+        string updated_by
     }
     MONTHLY_REPORTS {
         string month PK "YYYY-MM"
@@ -381,17 +403,34 @@ erDiagram
     }
     VENDORS ||--o{ INVOICES : "מספק קטגוריה ל"
     INVOICES }o--|| MONTHLY_REPORTS : "מסוכמות ב"
+    SETTINGS ||--o{ INVOICES : "פרמטרים לבקרות"
 ```
 
-### 7.2 שינויים נדרשים ב-Data Store הקיים
-בתרחיש הקיים נשמרים השדות: `subject`, `sender`, `received_date`, `is_invoice`, `supplier`, `amount`, `reason`.
+### 7.2 לשונית `settings`: פרמטרים שניתנים לעדכון
+פרמטרים נשמרים בגיליון ולא בתוך התרחיש. כך אפשר לעדכן ערך, למשל שיעור מע"מ, **בלי לשנות את הסוכן**.
 
-| פעולה | שדות |
+| key | value | סוג | מקור |
+|---|---|---|---|
+| `VAT_RATE` | `0.18` | **מחייב** | שיעור המע"מ לפי חוק (D11) |
+| `VAT_TOLERANCE_ILS` | `1` | החלטה | סטייה מותרת לעיגול |
+| `RETENTION_YEARS` | `7` | **מחייב** | חובת שמירת מסמכים (D12) |
+| `ANOMALY_ABS_ILS` | `5000` | החלטה | סף סכום חריג (D3) |
+| `ANOMALY_FACTOR` | `3` | החלטה | פי כמה מממוצע הספק נחשב חריג (D3) |
+| `REVIEW_SLA_DAYS` | `3` | החלטה | ימי עבודה לבדיקה (D4) |
+| `FX_SOURCE` | `בנק ישראל: שער יציג לתאריך החשבונית` | הנחת עבודה | המרת מטבע (D13) |
+
+> **עדכון פרמטר:** מנהל/ת החשבונות משנה את התא ומעדכן/ת את `updated_at` ואת `updated_by`. השינוי חל מההרצה הבאה.
+
+### 7.3 מעבר מהאב-טיפוס
+האב-טיפוס שומר ב-Make Data Store את השדות `subject`, `sender`, `received_date`, `is_invoice`, `supplier`, `amount` ו-`reason`.
+
+| פעולה | פירוט |
 |---|---|
-| ✅ להשאיר | `subject`, `sender`, `received_date`, `is_invoice`, `reason` |
-| 🔄 להחליף | `supplier` ← `vendor_name`; `amount` ← `total_amount` |
-| ➕ להוסיף | `invoice_date`, `invoice_number`, `subtotal`, `vat_amount`, `currency`, `category`, `confidence`, `status`, `validation_errors`, `file_url`, `processed_at`, `reviewed_by`, `reviewed_at`, `source` |
-| ⚠️ לתקן | `is_invoice` נשמר היום כטקסט של קטגוריה ("חשבונית" / "לא חשבונית"). יש להמיר לערך בוליאני `true/false` |
+| 🔄 יעד חדש | Google Sheets: Add Row במקום Data Store: Add Record |
+| 🔄 שינוי שם | `supplier` ← `vendor_name`; `amount` ← `total_amount` |
+| ➕ להוסיף | שאר העמודות שבסעיף 7.1 |
+| ⚠️ לתקן | `is_invoice` נשמר היום כטקסט ("חשבונית" / "לא חשבונית"). יש להמיר ל-`TRUE/FALSE` |
+| 📦 העברת נתונים | ייצוא חד-פעמי של הרשומות הקיימות מ-Data Store ללשונית `invoices` |
 
 ---
 
@@ -411,7 +450,8 @@ stateDiagram-v2
     error --> received: הרצה חוזרת
     approved_auto --> exported: סגירת חודש
     approved_manual --> exported: סגירת חודש
-    exported --> [*]
+    exported --> archived: שמירה 7 שנים
+    archived --> [*]
     rejected --> [*]
     duplicate --> [*]
 ```
@@ -424,15 +464,14 @@ stateDiagram-v2
 
 | # | יעד | מה נשלח | למי | מתי | ערך עסקי |
 |---|---|---|---|---|---|
-| 1 | **Data Store** | הרשומה המלאה | המערכת | מיד | זיכרון, מניעת כפילויות |
-| 2 | **Google Sheets** | שורה לכל חשבונית | מנהל/ת החשבונות | מיד | טבלת עבודה אחת במקום תיבת דואר |
-| 3 | **Google Drive** | הקובץ המקורי, בשם אחיד:<br/>`2026-11-15_ספק_INV-004512.pdf` | כולם (קריאה) | מיד | ארכיון מסודר ומוכן לביקורת |
-| 4 | **התראה** | "חשבונית לבדיקה: [ספק], [סכום], [סיבה], [קישור]" | בודק/ת | מיד, רק בחריגה | טיפול מהיר בחריגים |
-| 5 | **דשבורד** | נתונים מצטברים | הנהלה וכספים | בזמן אמת | שליטה בהוצאות |
-| 6 | **דוח חודשי** | Excel עם כל החשבוניות המאושרות, סיכום לפי קטגוריה וקישורים לקבצים | רו"ח | ה-1 בחודש | סגירת חודש מהירה |
-| 7 | **תווית Gmail** | `Invoices-Processed` | — | מיד | ברור בתיבה מה כבר טופל |
+| 1 | **Google Sheets** (`invoices`) | שורה לכל מייל | מנהל/ת החשבונות והמערכת | מיד | בסיס נתונים, זיכרון, מניעת כפילויות וטבלת עבודה |
+| 2 | **Google Drive** | הקובץ המקורי, בשם אחיד:<br/>`2026-11-15_ספק_INV-004512.pdf` | כולם (קריאה) | מיד | ארכיון מוכן לביקורת, נשמר **7 שנים** |
+| 3 | **התראה במייל** | "חשבונית לבדיקה: [ספק], [סכום], [סיבה], [קישור]" | בודק/ת | מיד, רק בחריגה | טיפול מהיר בחריגים |
+| 4 | **דשבורד** | נתונים מצטברים | הנהלה וכספים | בזמן אמת | שליטה בהוצאות |
+| 5 | **דוח חודשי** | Excel עם כל החשבוניות המאושרות, סיכום לפי קטגוריה וקישורים לקבצים | רו״ח, במייל | ה-1 בחודש | סגירת חודש מהירה. בשלב 1 הקליטה לתוכנת הנהלת החשבונות ידנית (D10) |
+| 6 | **תווית Gmail** | `Invoices-Processed` | — | מיד | ברור בתיבה מה כבר טופל |
 
-> **שלב עתידי:** העברה אוטומטית לתוכנת הנהלת החשבונות דרך API, **רק** לרשומות `approved_*`. [דורש בדיקה אם התוכנה תומכת]
+> **שלב 2:** העברה אוטומטית לתוכנת הנהלת החשבונות דרך API, **רק** לרשומות `approved_*` (D10).
 
 ---
 
@@ -466,8 +505,8 @@ flowchart TB
 ### 10.2 פירוט רכיבים
 | רכיב | חישוב | למי זה חשוב |
 |---|---|---|
-| סך הוצאות החודש | סכום `total_amount` (ILS), רק רשומות `approved_*` | הנהלה |
-| מס׳ חשבוניות | ספירת `is_invoice = true` | כספים |
+| סך הוצאות החודש | סכום `total_ils`, רק רשומות `approved_*` | הנהלה |
+| מס׳ חשבוניות | ספירת `is_invoice = TRUE` | כספים |
 | ממתינות לבדיקה | ספירת `status = needs_review` | בודק/ת |
 | % אוטומטי | `approved_auto` חלקי כל החשבוניות | מנהל/ת המערכת (איכות הסוכן) |
 | לפי קטגוריה | סכום לפי `category` | הנהלה, תקציב |
@@ -475,7 +514,9 @@ flowchart TB
 | ספקים מובילים | סכום לפי `vendor_name` | רכש |
 | איכות הסוכן | התפלגות `confidence` ושיעור תיקונים | שיפור ההנחיה |
 
-> **הערה על מטבעות:** סכומים ב-USD/EUR מוצגים בנפרד, או מומרים לפי שער יציג. מקור השער ותאריך ההמרה דורשים החלטה של מנהל/ת החשבונות.
+**מטבעות (D13, הנחת עבודה):** סכומים ב-USD/EUR מומרים ל-`total_ils` לפי השער היציג של בנק ישראל לתאריך החשבונית. הסכום המקורי והמטבע המקורי נשמרים תמיד.
+
+**הרשאות (D9):** הדשבורד משותף לצוות הכספים ולהנהלה, בצפייה בלבד. עריכת הנתונים מתבצעת רק בגיליון, על ידי צוות הכספים.
 
 ---
 
@@ -483,28 +524,30 @@ flowchart TB
 
 | תקלה | זיהוי | טיפול אוטומטי | בסוף |
 |---|---|---|---|
-| המודל החזיר טקסט שאינו JSON | Parse JSON נכשל | ניסיון חוזר אחד (Error Handler: Retry) | `status = error` והתראה |
+| המודל החזיר טקסט שאינו JSON | הפענוח נכשל | ניסיון חוזר אחד (Error Handler: Retry) | `status = error` והתראה במייל |
 | שירות ה-AI לא זמין / חריגה ממכסה | שגיאת API | Break: Make מנסה שוב מאוחר יותר | התראה למנהל/ת המערכת |
+| הסוכן הגיע ל-6 הפעלות כלים | מונה בהנחיה | `request_human_review` | `needs_review` |
 | PDF מוצפן או לא קריא | אין טקסט | ממשיכים עם גוף המייל בלבד | `confidence: low` ו-`needs_review` |
 | Gmail / Drive / Sheets נכשל | שגיאת חיבור | Retry | התראה |
-| מייל עם כמה חשבוניות | יותר מקובץ אחד | Iterator: רשומה לכל קובץ (המפתח `email_id` + מס׳ קובץ) | — |
+| כתיבה במקביל ל-Sheets | עלולה ליצור התנגשות | S1 מוגדר לעיבוד סדרתי | — |
+| מייל עם כמה חשבוניות | יותר מקובץ אחד | רשומה לכל קובץ (המפתח `email_id` + מס׳ קובץ) | — |
 | תרחיש נעצר | Make משבית תרחיש אחרי שגיאות חוזרות | — | התראת מערכת של Make לבעלים |
 
 ---
 
 ## 12. Make לעומת Anthropic: השוואת פלטפורמות
 
-המטלה מאפשרת להריץ את הסוכן ב-Make או ב-Anthropic. **הארכיטקטורה המומלצת משלבת את שתיהן:** Make הוא "מערכת העצבים" (טריגרים, חיבורים, זרימה), ו-Claude הוא "המוח" (הבנת המסמך).
+המטלה מאפשרת להריץ את הסוכן ב-Make או ב-Anthropic. **הארכיטקטורה הנבחרת משלבת את שתיהן:** Make הוא "מערכת העצבים" (טריגרים, חיבורים וכלים), ו-Claude הוא "המוח" (הבנת המסמך והחלטה איזה כלי להפעיל).
 
-| היבט | Make בלבד (AI Tools) | Make + Anthropic Claude | Anthropic בלבד (קוד / Agent SDK) |
+| היבט | Make בלבד (AI Tools) | **Make AI Agent + Claude** | Anthropic בלבד (קוד / Agent SDK) |
 |---|---|---|---|
 | טריגרים וחיבורים ל-Gmail, Drive ו-Sheets | ✅ מובנה | ✅ מובנה | ❌ דורש פיתוח |
+| סוכן שבוחר כלים | ❌ | ✅ | ✅ |
 | קריאת PDF | מוגבל | ✅ Claude קורא PDF ותמונות | ✅ |
-| איכות חילוץ בעברית | טובה | גבוהה | גבוהה |
 | שליטה בהנחיה ובפורמט JSON | בינונית | גבוהה | מלאה |
 | נדרש ידע בתכנות | לא | לא | כן |
 | תחזוקה | קלה | קלה | דורשת מפתח/ת |
-| **התאמה לשלב הנוכחי** | ✅ אב-טיפוס (קיים) | ⭐ **מומלץ** | לשלב מתקדם |
+| **בחירה** | אב-טיפוס (קיים) | ⭐ **נבחר** | לשלב מתקדם |
 
 ---
 
@@ -512,34 +555,43 @@ flowchart TB
 
 ```mermaid
 flowchart LR
-    subgraph NOW[✅ קיים היום]
+    subgraph NOW[✅ קיים היום: אב-טיפוס]
         direction TB
-        n1[Gmail<br/>label:Invoices-Test] --> n2[AI Categorize<br/>חשבונית / לא] --> n3[(Data Store<br/>7 שדות)]
+        n1[Gmail<br/>label:Invoices-Test] --> n2[AI Categorize<br/>חשבונית / לא] --> n3[(Make Data Store<br/>7 שדות)]
     end
-    subgraph TARGET[🎯 מצב יעד]
+    subgraph TARGET[🎯 מצב יעד: שלב 1]
         direction TB
-        t1[Gmail + Drive] --> t2[בדיקת כפילות<br/>+ vendors] --> t3[🤖 Claude<br/>סיווג + חילוץ JSON] --> t4[בקרות + Router] --> t5[(Data Store + Sheets)]
-        t4 --> t6[Drive ארכיון]
-        t4 --> t7[🔔 התראות]
+        t1[Gmail + Drive] --> t2[🤖 Make AI Agent<br/>Claude]
+        t2 <--> t3[🔧 6 כלים]
+        t3 --> t5[(📋 Google Sheets<br/>Invoices DB)]
+        t3 --> t6[📁 Drive ארכיון<br/>7 שנים]
+        t3 --> t7[🔔 התראות במייל]
         t5 --> t8[📊 דשבורד]
         t5 --> t9[📑 דוח חודשי]
     end
     NOW ==>|שדרוג בשלבים| TARGET
 ```
 
-### 13.1 סדר העבודה המומלץ
-1. **חילוץ:** החלפת ההנחיה והוספת Parse JSON. עדכון שדות Data Store.
-2. **קבצים:** קריאת PDF ושמירה ב-Drive.
-3. **בקרות:** Router, בדיקות וסטטוסים.
-4. **תצוגה:** Sheets ודשבורד Looker Studio.
-5. **אוטומציה מלאה:** התראות (S4), סגירת חודש (S3) וסנכרון תיקונים (S2).
+### 13.1 סדר העבודה
+1. **בסיס נתונים:** הקמת הגיליון `Invoices DB` עם 4 לשוניות, הזנת `settings` והעברת הרשומות מהאב-טיפוס.
+2. **חילוץ:** שדרוג ההנחיה ל-JSON מלא, עם כתיבה ל-Sheets.
+3. **כלים:** בניית 6 תרחישי-כלים.
+4. **סוכן:** החלפת מודול ה-AI ב-Make AI Agent וחיבור Anthropic.
+5. **תצוגה ואוטומציה:** דשבורד Looker Studio, S2 (סגירת חודש) ו-S3 (תזכורות).
 
 ---
 
-## 14. החלטות פתוחות
-1. תדירות הבדיקה של הטריגר (15 דקות?) לעומת עלות פעולות Make. [דורש החלטה לפי התוכנית]
-2. ערוץ ההתראות: מייל או Slack?
-3. מי מקבל את הדוח החודשי ובאיזה פורמט?
-4. האם להשתמש ב-Data Store וגם ב-Sheets, או רק ב-Sheets בשלב הראשון?
-5. מקור שער החליפין להמרת מטבע בדשבורד.
-6. גישה לדשבורד: מי רשאי לצפות?
+## 14. החלטות ארכיטקטורה
+
+הרשימה המלאה, כולל סוג כל החלטה, מופיעה ב-[SPEC.md, סעיף 16](SPEC.md#16-החלטות-ופרמטרים). ההחלטות שמשפיעות על הארכיטקטורה:
+
+| # | נושא | החלטה | סוג |
+|---|---|---|---|
+| D5 | תדירות הטריגר | כל 15 דקות | החלטה |
+| D6 | ערוץ התראות | מייל (Gmail) | החלטה |
+| D7 | דוח חודשי | Excel במייל לרו״ח, ב-1 לחודש | החלטה |
+| D8 | בסיס נתונים | **Google Sheets בלבד** בשלב 1 | החלטה |
+| D9 | גישה לדשבורד | כספים והנהלה, צפייה בלבד | החלטה |
+| D11 | שיעור מע"מ | 18%, כפרמטר `VAT_RATE` | **דרישה מחייבת** |
+| D12 | שמירת מסמכים | 7 שנים | **דרישה מחייבת** |
+| D13 | המרת מטבע | שער יציג של בנק ישראל לתאריך החשבונית | הנחת עבודה |
