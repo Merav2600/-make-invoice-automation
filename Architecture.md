@@ -5,7 +5,7 @@
 | מסמך | ארכיטקטורת מערכת, טריגרים וזרימת מידע |
 | מסמך משלים | [SPEC.md](SPEC.md): אפיון הסוכן, ההנחיות וסכמת ה-JSON |
 | פלטפורמה מרכזית | Make (תרחיש קיים: `Invoice Classifier.blueprint.json`) |
-| מודל AI | Make AI Tools (קיים) או Anthropic Claude (מומלץ לשלב החילוץ) |
+| מודל AI | **Make AI Agent** עם Anthropic Claude: סוכן שבוחר כלים (סעיף 5.2). אב-טיפוס: Make AI Tools |
 | גרסה | 0.1 (טיוטה לימודית) |
 
 ---
@@ -177,7 +177,7 @@ flowchart TD
 
 | תרחיש | טריגר | מטרה | מודולים עיקריים |
 |---|---|---|---|
-| **S1: עיבוד חשבוניות** | T1, T2 | הסוכן עצמו | Gmail ← Data Store (בדיקה) ← AI ← Parse JSON ← Router ← Data Store / Sheets / Drive / התראה |
+| **S1: עיבוד חשבוניות** | T1, T2 | הסוכן עצמו | שלב מעבר: Gmail ← AI ← Router (5.1). מצב יעד: Gmail ← **Make AI Agent** + 6 תרחישי-כלים (5.2) |
 | **S2: סנכרון תיקונים** | שינוי בשורה ב-Sheets | כשבודק/ת מאשר/ת או מתקן/ת, מעדכן את Data Store ואת טבלת הספקים | Sheets Watch ← Data Store Update ← vendors |
 | **S3: סגירת חודש** | T3 (חודשי) | דוח לרו"ח | Data Store Search ← Aggregator ← Excel/CSV ← Gmail |
 | **S4: תזכורות** | T4 (יומי) | רשומות `needs_review` שממתינות | Data Store Search ← Filter ← Gmail / Slack |
@@ -212,6 +212,83 @@ flowchart LR
 | ⑦ | Router ומסננים | ➕ |
 | — | Data Store: Add Record | ✅ קיים (Data Store 269399). לשדרוג השדות |
 | — | Drive, Sheets, התראה, תווית | ➕ |
+
+> התרשים שלמעלה מתאר את **שלב המעבר** (תהליך אוטומטי). מצב היעד, שבו מודל ה-AI הופך לסוכן שבוחר כלים, מתואר בסעיף 5.2.
+
+### 5.2 מצב יעד: S1 כסוכן AI (Make AI Agent עם כלים)
+
+במצב היעד מודולים ②–⑦ **אינם רצף קבוע**. הם הופכים ל**כלים** שהסוכן בוחר מתי להפעיל. התרחיש הראשי מצטמצם לשלושה חלקים: טריגר, סוכן וסגירה.
+
+```mermaid
+flowchart TB
+    subgraph MAIN[⚙️ תרחיש ראשי S1]
+        direction LR
+        G["① Gmail<br/>Watch Emails"] --> AG["② 🤖 Make AI Agent<br/>מודל: Claude<br/>+ הנחיית מערכת<br/>+ 6 כלים"]
+        AG --> L["③ Gmail<br/>Add Label: Processed"]
+    end
+
+    subgraph TOOLS[🔧 כלים: תרחישי Make לפי דרישה]
+        direction TB
+        T1["read_attachment<br/>Gmail ← טקסט הקובץ"]
+        T2["lookup_vendor<br/>Data Store: vendors"]
+        T3["check_duplicate<br/>Data Store: invoices"]
+        T4["find_previous_invoices<br/>Data Store: invoices"]
+        T5["save_invoice<br/>בקרות ← Data Store<br/>+ Sheets + Drive"]
+        T6["request_human_review<br/>Data Store + 🔔 התראה"]
+    end
+
+    AG <-->|"הסוכן בוחר<br/>ומפעיל"| T1
+    AG <--> T2
+    AG <--> T3
+    AG <--> T4
+    AG <--> T5
+    AG <--> T6
+
+    T2 --- DSV[(vendors)]
+    T3 --- DSI[(invoices)]
+    T4 --- DSI
+    T5 --- DSI
+    T5 --- SH[📋 Sheets]
+    T5 --- DR[📁 Drive]
+    T6 --- DSI
+```
+
+#### 5.2.1 רצף לדוגמה: הסוכן מזהה סכום חריג
+```mermaid
+sequenceDiagram
+    autonumber
+    participant M as ⚙️ S1
+    participant A as 🤖 הסוכן
+    participant T as 🔧 כלים
+    M->>A: מייל: "מצורפת חשבונית לחודש נובמבר"
+    Note over A: אין פרטים בגוף המייל. צריך את הקובץ
+    A->>T: read_attachment(email_id)
+    T-->>A: טקסט: ספק X, סה"כ 4,900 ₪, מס׳ 1187
+    Note over A: לא בטוח בקטגוריה
+    A->>T: lookup_vendor("X")
+    T-->>A: תקשורת
+    A->>T: check_duplicate("X", "1187")
+    T-->>A: לא קיים
+    Note over A: הסכום נראה גבוה. אשווה לעבר
+    A->>T: find_previous_invoices("X")
+    T-->>A: 6 חשבוניות, ממוצע 490 ₪
+    Note over A: חריגה פי 10. לא אשמור כמאושר
+    A->>T: request_human_review(נימוק)
+    T-->>A: נשלחה התראה
+    A-->>M: סיום + JSON + status=needs_review
+```
+
+#### 5.2.2 מה נשאר קבוע ומה הפך לגמיש
+| רכיב | תהליך אוטומטי (5.1) | סוכן (5.2) |
+|---|---|---|
+| טריגר | קבוע | קבוע |
+| קריאת קובץ | תמיד | **רק כשצריך** |
+| בדיקת ספק / כפילות / היסטוריה | תמיד, באותו סדר | **לפי שיקול הסוכן** |
+| בקרות אימות (סעיף 10 ב-SPEC) | ב-Router | **בתוך הכלי `save_invoice`**. הן רצות תמיד, והסוכן לא יכול לדלג עליהן |
+| שמירה וארכיון | קבוע | דרך כלי |
+| תווית "Processed" | קבוע | קבוע |
+
+> **עיקרון תכנון:** את מה שחייב לקרות **תמיד**, כמו בקרות, תיעוד ותווית, משאירים בקוד הקבוע. גמישות ניתנת לסוכן רק במקום שבו שיקול דעת מוסיף ערך.
 
 ---
 
