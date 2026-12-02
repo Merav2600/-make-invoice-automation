@@ -14,3 +14,7 @@ Gmail → AI → Data Store invoice classifier (Make blueprint)
 תוצאות ההרצה על 5 מיילי בדיקה (פירוט ב-[SPEC.md, סעיף 18](SPEC.md#18-יישום-בפועל-ותוצאות-בדיקה)):
 
 ![תוצאות בגיליון](screenshots/02-sheet-results.png)
+
+מייל ההתראה שנשלח לבודק/ת עבור הקבלה שעברה את סף הסכום (בקרה אנושית):
+
+![מייל התראה](screenshots/03-review-alert-email.png)
